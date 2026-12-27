@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Comet Hop</title>
+<meta name="claude:search" content="A one-tap arcade game: slingshot a comet from planet to planet while a rising tide chases you. Collect stars and chain centered catches for combo points. Also like an orbit-jumping or gravity-slingshot game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e4ecff;--ink:#231d52;--comet:#e2562b;--a:#7a5cd6;--b:#13877e;--c:#c9447a;--star:#b57a00;--tide:#3b2f86;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17133a;--ink:#f1eeff;--comet:#ffb347;--a:#9d85ff;--b:#3fd0bd;--c:#ff7bab;--star:#ffe27a;--tide:#6c3fd1;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17133a;--ink:#f1eeff;--comet:#ffb347;--a:#9d85ff;--b:#3fd0bd;--c:#ff7bab;--star:#ffe27a;--tide:#6c3fd1;color-scheme:dark}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:Fredoka,system-ui,sans-serif}
+canvas{display:block;margin:auto;width:100%;max-width:480px;height:100%;touch-action:none;cursor:pointer;user-select:none}
+</style></head><body>
+<canvas aria-label="Comet Hop. Tap or press space to launch the comet."></canvas>
+<script>
+const cv=document.querySelector('canvas'),g=cv.getContext('2d');
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let H,k,col={},state='title',planets,stars,bits,comet,cur,cam,tide,score,bonus,combo,msg,msgT,air,deadAt=0,best=0,ac;
+try{best=+localStorage.getItem('hop-best')||0}catch(e){}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function size(){const d=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*d;cv.height=h*d;k=w*d/400;H=h*d/k}
+addEventListener('resize',size);size();
+function beep(f,len=.12){try{ac=ac||new AudioContext();const o=ac.createOscillator(),v=ac.createGain();o.type='triangle';o.frequency.value=f;v.gain.setValueAtTime(.12,ac.currentTime);v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+function addPlanet(){const n=planets.length,p=planets[n-1];let x;do x=rnd(70,330);while(Math.abs(x-p.x)<50);
+const y=p.y-rnd(150,205),r=Math.max(12,rnd(18,28)-n*.25);
+planets.push({x,y,r,R:r+Math.max(22,34-n*.4),c:['a','b','c'][n%3],i:n});
+if(Math.random()<.65)stars.push({x:(x+p.x)/2+rnd(-40,40),y:(y+p.y)/2})}
+function reset(){planets=[{x:200,y:0,r:26,R:60,c:'b',i:0}];stars=[];bits=[];for(let i=0;i<8;i++)addPlanet();
+cur=planets[0];comet={x:200,y:52,a:Math.PI/2,d:52,dir:-1,vx:0,vy:0};cam=-H*.7;tide=260;score=bonus=combo=msgT=0}
+function burst(x,y,c,n){if(!calm)while(n--)bits.push({x,y,vx:rnd(-120,120),vy:rnd(-120,120),t:rnd(.3,.8),c})}
+function say(t){msg=t;msgT=1.1}
+function die(){state='over';deadAt=performance.now();burst(comet.x,comet.y,'comet',40);beep(110,.5);
+const t=score+bonus;if(t>best){best=t;try{localStorage.setItem('hop-best',best)}catch(e){}}}
+function tap(){if(state==='title'){state='play';return}
+if(state==='over'){if(performance.now()-deadAt>500){reset();state='play'}return}
+if(!cur)return;const s=520;comet.vx=-Math.sin(comet.a)*comet.dir*s;comet.vy=Math.cos(comet.a)*comet.dir*s;comet.from=cur;cur=null;air=0;beep(330)}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();tap()});
+addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='Enter')&&!e.repeat){e.preventDefault();tap()}});
+function step(dt){
+if(cur){comet.d+=(cur.R*.85-comet.d)*dt*4;comet.a+=comet.dir*(175+Math.min(score,40)*3)/comet.d*dt;comet.x=cur.x+Math.cos(comet.a)*comet.d;comet.y=cur.y+Math.sin(comet.a)*comet.d}
+else{air+=dt;comet.x+=comet.vx*dt;comet.y+=comet.vy*dt;
+if(comet.x<8||comet.x>392){comet.vx*=-1;comet.x=Math.max(8,Math.min(392,comet.x));beep(220,.06)}
+for(const p of planets){if(p===comet.from)continue;const dx=comet.x-p.x,dy=comet.y-p.y,d=Math.hypot(dx,dy);
+if(d<p.R){const cross=(dx*comet.vy-dy*comet.vx)/520;cur=p;comet.d=d;comet.a=Math.atan2(dy,dx);comet.dir=cross<0?-1:1;
+if(p.i>score){const skip=p.i-score-1;score=p.i;
+if(Math.abs(cross)<p.R*.4){combo++;bonus+=combo;say('Dead center +'+combo)}else combo=0;
+if(skip){bonus+=skip*3;say('Skip! +'+skip*3)}}
+while(planets.length<score+8)addPlanet();burst(comet.x,comet.y,p.c,14);beep(440+Math.min(combo,8)*70);break}}
+if(!cur&&(air>3||comet.y<cam-150||comet.y>cam+H))die()}
+for(const s of stars)if(!s.got&&Math.hypot(s.x-comet.x,s.y-comet.y)<20){s.got=1;bonus+=2;say('Star +2');burst(s.x,s.y,'star',12);beep(880)}
+if(score>0||!cur){tide-=Math.min(12+score*1.6,65)*dt;tide=Math.min(tide,cam+H+90)}
+if(comet.y>tide&&state==='play')die();
+const f=cur||comet;cam+=(Math.min(f.y-H*(cur?.7:.55),cam)-cam)*Math.min(1,dt*5)}
+function dot(x,y,r,c,a=1){g.globalAlpha=a;g.fillStyle=col[c];g.beginPath();g.arc(x,y,r,0,7);g.fill();g.globalAlpha=1}
+function text(t,y,s,c='ink'){g.fillStyle=col[c];g.font=`700 ${s}px Fredoka,system-ui`;g.textAlign='center';g.fillText(t,200,y)}
+let last=0;const trail=[];
+function frame(now){const dt=Math.min((now-last)/1000,.033);last=now;
+const cs=getComputedStyle(document.documentElement);for(const n of['bg','ink','comet','a','b','c','star','tide'])col[n]=cs.getPropertyValue('--'+n).trim();
+if(state==='play')step(dt);
+g.setTransform(k,0,0,k,0,0);g.fillStyle=col.bg;g.fillRect(0,0,400,H);
+for(let i=0;i<50;i++)dot(i*137%400,((i*211-cam*.25)%H+H)%H,i%3?1:1.8,'ink',.25);
+g.save();g.translate(0,-cam);
+for(const p of planets){g.strokeStyle=col[p.c];g.lineWidth=2;g.setLineDash([3,7]);g.beginPath();g.arc(p.x,p.y,p.R,0,7);g.stroke();g.setLineDash([]);dot(p.x,p.y,p.r,p.c);dot(p.x-p.r*.3,p.y-p.r*.3,p.r*.35,'bg',.35)}
+for(const s of stars)if(!s.got){const r=7+Math.sin(now/200+s.x);dot(s.x,s.y,r*2,'star',.2);dot(s.x,s.y,r*.7,'star')}
+if(cur&&state!=='over'&&score<6){const x=-Math.sin(comet.a)*comet.dir,y=Math.cos(comet.a)*comet.dir;for(let i=1;i<9;i++)dot(comet.x+x*i*16,comet.y+y*i*16,2.5,'comet',1-i/9)}
+if(state!=='over'){trail.push([comet.x,comet.y]);if(trail.length>16)trail.shift();trail.forEach((t,i)=>dot(t[0],t[1],i/2.4,'comet',i/24));dot(comet.x,comet.y,8,'comet')}else trail.length=0;
+bits=bits.filter(b=>(b.t-=dt)>0);for(const b of bits){b.x+=b.vx*dt;b.y+=b.vy*dt;dot(b.x,b.y,3,b.c,Math.min(1,b.t*2))}
+g.fillStyle=col.tide;g.globalAlpha=.75;g.beginPath();g.moveTo(0,tide+999);for(let x=0;x<=400;x+=20)g.lineTo(x,tide+(calm?0:Math.sin(x/40+now/300)*7));g.lineTo(400,tide+999);g.fill();g.globalAlpha=1;g.restore();
+if(state==='title'){text('Comet Hop',H*.2,56);text('Tap to start, tap again to let go.',H*.2+36,19);text('Catch planets. Outrun the tide.',H*.2+62,19)}
+else{text(score+bonus,58,44);if((msgT-=dt)>0)text(msg,88,20,'star');
+if(state==='over'){g.globalAlpha=.85;g.fillStyle=col.bg;g.fillRect(0,H*.3,400,190);g.globalAlpha=1;text('Lost in space',H*.3+48,36);text(`${score} planets, best score ${best}`,H*.3+94,20);text('Tap to fly again',H*.3+150,24,'comet')}}
+requestAnimationFrame(frame)}
+reset();requestAnimationFrame(frame);
+</script></body></html>
